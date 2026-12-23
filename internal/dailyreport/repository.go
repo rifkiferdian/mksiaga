@@ -81,6 +81,9 @@ func recapWhere(ctx context.Context, filter RecapFilter) (string, []any) {
 func (r *Repository) PageData(ctx context.Context, storeID, userID uint64) (PageData, error) {
 	var data PageData
 	var err error
+	if !storescope.Allows(ctx, storeID) {
+		return data, sql.ErrNoRows
+	}
 	if data.Reports, err = r.reports(ctx, userID); err != nil {
 		return data, err
 	}
@@ -93,7 +96,7 @@ func (r *Repository) PageData(ctx context.Context, storeID, userID uint64) (Page
 	if data.PriorityAreas, err = r.options(ctx, `SELECT id,name,code FROM master_area WHERE store_id=? AND status='active' AND is_priority=1 ORDER BY sort_order,name`, storeID); err != nil {
 		return data, err
 	}
-	if data.Cameras, err = r.options(ctx, `SELECT id,name,code FROM master_kamera WHERE store_id=? AND status='active' ORDER BY name`, storeID); err != nil {
+	if data.Cameras, err = r.cameraOptions(ctx, storeID); err != nil {
 		return data, err
 	}
 	if data.Users, err = r.options(ctx, `SELECT u.id,u.name,COALESCE(u.employee_number,'') FROM users u JOIN user_stores us ON us.user_id=u.id WHERE us.store_id=? AND u.id<>? AND us.status='active' AND u.status='active' AND u.deleted_at IS NULL ORDER BY u.name`, storeID, userID); err != nil {
@@ -184,7 +187,7 @@ func (r *Repository) WorkflowReport(ctx context.Context, id uint64) (WorkflowRep
 	if err = rows.Close(); err != nil {
 		return item, err
 	}
-	rows, err = r.db.QueryContext(ctx, `SELECT COALESCE(TIME_FORMAT(i.incident_time,'%H:%i'),'-'),COALESCE(ar.name,'-'),COALESCE(cam.name,'-'),COALESCE(NULLIF(i.other_type,''),it.name,'-'),COALESCE(i.description,''),CONCAT_WS(' · ',NULLIF(CONCAT('JK: ',COALESCE(i.perpetrator_gender,'')),'JK: '),NULLIF(CONCAT('Usia: ',COALESCE(i.perpetrator_age,'')),'Usia: '),NULLIF(CONCAT('Pakaian: ',COALESCE(i.perpetrator_clothing,'')),'Pakaian: '),NULLIF(CONCAT('Ciri: ',COALESCE(i.perpetrator_features,'')),'Ciri: ')),CASE WHEN i.response_minutes IS NULL THEN '-' ELSE CONCAT(i.response_minutes,' menit') END,COALESCE(i.incident_status,'-'),COALESCE(GROUP_CONCAT(DISTINCT CONCAT(act.name,IF(ia.notes IS NULL OR ia.notes='','',CONCAT(' (',ia.notes,')'))) ORDER BY act.sort_order SEPARATOR ', '),'-') FROM daily_cctv_incidents i LEFT JOIN master_area ar ON ar.id=i.area_id LEFT JOIN master_kamera cam ON cam.id=i.camera_id LEFT JOIN master_jenis_insiden it ON it.id=i.incident_type_id LEFT JOIN daily_cctv_incident_actions ia ON ia.incident_id=i.id LEFT JOIN master_tindakan act ON act.id=ia.action_id WHERE i.report_id=? GROUP BY i.id ORDER BY i.incident_time,i.id`, id)
+	rows, err = r.db.QueryContext(ctx, `SELECT COALESCE(TIME_FORMAT(i.incident_time,'%H:%i'),'-'),COALESCE(ar.name,'-'),COALESCE(CONCAT(cam.code,' ? ',cam.name),'-'),COALESCE(NULLIF(i.other_type,''),it.name,'-'),COALESCE(i.description,''),CONCAT_WS(' · ',NULLIF(CONCAT('JK: ',COALESCE(i.perpetrator_gender,'')),'JK: '),NULLIF(CONCAT('Usia: ',COALESCE(i.perpetrator_age,'')),'Usia: '),NULLIF(CONCAT('Pakaian: ',COALESCE(i.perpetrator_clothing,'')),'Pakaian: '),NULLIF(CONCAT('Ciri: ',COALESCE(i.perpetrator_features,'')),'Ciri: ')),CASE WHEN i.response_minutes IS NULL THEN '-' ELSE CONCAT(i.response_minutes,' menit') END,COALESCE(i.incident_status,'-'),COALESCE(GROUP_CONCAT(DISTINCT CONCAT(act.name,IF(ia.notes IS NULL OR ia.notes='','',CONCAT(' (',ia.notes,')'))) ORDER BY act.sort_order SEPARATOR ', '),'-') FROM daily_cctv_incidents i LEFT JOIN master_area ar ON ar.id=i.area_id LEFT JOIN master_kamera cam ON cam.id=i.camera_id LEFT JOIN master_jenis_insiden it ON it.id=i.incident_type_id LEFT JOIN daily_cctv_incident_actions ia ON ia.incident_id=i.id LEFT JOIN master_tindakan act ON act.id=ia.action_id WHERE i.report_id=? GROUP BY i.id ORDER BY i.incident_time,i.id`, id)
 	if err != nil {
 		return item, err
 	}
@@ -324,6 +327,27 @@ func (r *Repository) options(ctx context.Context, query string, args ...any) ([]
 	return result, rows.Err()
 }
 
+func (r *Repository) cameraOptions(ctx context.Context, storeID uint64) ([]CameraOption, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT k.id,k.area_id,k.code,k.name,a.name,COALESCE(f.name,''),COALESCE(d.ip_address,'')
+ FROM master_kamera k JOIN master_area a ON a.id=k.area_id AND a.store_id=k.store_id AND a.status='active'
+ LEFT JOIN cctv_camera_details d ON d.camera_id=k.id AND d.store_id=k.store_id
+ LEFT JOIN cctv_references f ON f.id=d.floor_id AND f.store_id=k.store_id AND f.kind='floors'
+ WHERE k.store_id=? AND k.status='active' AND `+storescope.Clause(ctx, "k.store_id")+` ORDER BY a.sort_order,a.name,k.code`, storeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var options []CameraOption
+	for rows.Next() {
+		var o CameraOption
+		if err = rows.Scan(&o.ID, &o.AreaID, &o.Code, &o.Name, &o.AreaName, &o.FloorName, &o.IPAddress); err != nil {
+			return nil, err
+		}
+		options = append(options, o)
+	}
+	return options, rows.Err()
+}
+
 func (r *Repository) Create(ctx context.Context, in Input) (err error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -351,12 +375,25 @@ func (r *Repository) Create(ctx context.Context, in Input) (err error) {
 			return ErrInvalid
 		}
 	}
-	for _, item := range in.Incidents {
+	for index := range in.Incidents {
+		item := &in.Incidents[index]
 		if item.AreaID != nil && !exists(tx, ctx, `SELECT EXISTS(SELECT 1 FROM master_area WHERE id=? AND store_id=? AND status='active')`, *item.AreaID, in.StoreID) {
 			return ErrInvalid
 		}
-		if item.CameraID != nil && !exists(tx, ctx, `SELECT EXISTS(SELECT 1 FROM master_kamera WHERE id=? AND store_id=? AND status='active')`, *item.CameraID, in.StoreID) {
-			return ErrInvalid
+		if item.CameraID != nil {
+			var areaID uint64
+			if e := tx.QueryRowContext(ctx, `SELECT k.area_id FROM master_kamera k JOIN master_area a ON a.id=k.area_id AND a.store_id=k.store_id AND a.status='active' WHERE k.id=? AND k.store_id=? AND k.status='active'`, *item.CameraID, in.StoreID).Scan(&areaID); e != nil {
+				if e == sql.ErrNoRows {
+					return ErrInvalid
+				}
+				return e
+			}
+			if item.AreaID != nil && *item.AreaID != areaID {
+				return ErrInvalid
+			}
+			if item.AreaID == nil {
+				item.AreaID = &areaID
+			}
 		}
 	}
 	result, err := tx.ExecContext(ctx, `INSERT INTO daily_cctv_reports(store_id,officer_id,supervisor_id,shift_id,report_date,work_start,work_end,monitoring_location,start_notes,end_notes,handover_to_user_id,handover_at,handover_notes,handover_from_signature,status,submitted_at) VALUES(?,?,?,?,?,?,?,?,NULLIF(?,''),NULLIF(?,''),?,NULLIF(?,''),NULLIF(?,''),NULLIF(?,''),?,IF(?='waiting_handover',CURRENT_TIMESTAMP(6),NULL))`, in.StoreID, in.OfficerID, in.SupervisorID, in.ShiftID, in.ReportDate, in.WorkStart, in.WorkEnd, in.Location, in.StartNotes, in.EndNotes, in.HandoverToUserID, in.HandoverAt, in.HandoverNotes, in.HandoverFromSign, in.Status, in.Status)

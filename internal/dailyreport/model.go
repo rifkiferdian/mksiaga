@@ -1,6 +1,25 @@
 package dailyreport
 
-import "mksiaga/internal/storescope"
+import (
+	"mksiaga/internal/storescope"
+	"strings"
+)
+
+type CameraOption struct {
+	ID, AreaID                                 uint64
+	Code, Name, AreaName, FloorName, IPAddress string
+}
+
+func (o CameraOption) Label() string {
+	parts := []string{o.Code + " — " + o.Name, o.AreaName}
+	if o.FloorName != "" {
+		parts = append(parts, o.FloorName)
+	}
+	if o.IPAddress != "" {
+		parts = append(parts, o.IPAddress)
+	}
+	return strings.Join(parts, " · ")
+}
 
 type Option struct {
 	ID   uint64
@@ -123,7 +142,7 @@ type PageData struct {
 	Shifts         []Option
 	Areas          []Option
 	PriorityAreas  []Option
-	Cameras        []Option
+	Cameras        []CameraOption
 	Users          []Option
 	Supervisors    []Option
 	Checklists     []ChecklistOption

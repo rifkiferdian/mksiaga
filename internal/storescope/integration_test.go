@@ -175,6 +175,38 @@ func TestStoreMastersIntegration(t *testing.T) {
 	if err := reportService.Delete(storescope.ForStore(context.Background(), 1), reportID); err != nil {
 		t.Fatal(err)
 	}
+	t.Run("daily report camera area validation", func(t *testing.T) {
+		ctx := storescope.ForStore(context.Background(), 1)
+		if _, err := reportService.PageData(ctx, 2, 1); err == nil {
+			t.Fatal("foreign store report options exposed")
+		}
+		var otherArea uint64
+		if err := db.QueryRow(`SELECT id FROM master_area WHERE store_id=1 AND id<>? LIMIT 1`, areaID).Scan(&otherArea); err != nil {
+			t.Fatal(err)
+		}
+		input := reportInput
+		input.ReportDate = "2026-10-13"
+		input.Incidents = append([]dailyreport.Incident(nil), reportInput.Incidents...)
+		input.Incidents[0].AreaID = &otherArea
+		if err := reportService.Create(ctx, input); err != dailyreport.ErrInvalid {
+			t.Fatalf("camera assigned to wrong area: %v", err)
+		}
+		input.Incidents[0].AreaID = nil
+		if err := reportService.Create(ctx, input); err != nil {
+			t.Fatal(err)
+		}
+		var savedArea, savedReport uint64
+		if err := db.QueryRow(`SELECT i.area_id,r.id FROM daily_cctv_incidents i JOIN daily_cctv_reports r ON r.id=i.report_id WHERE r.report_date='2026-10-13' AND r.store_id=1`).Scan(&savedArea, &savedReport); err != nil || savedArea != areaID {
+			t.Fatalf("camera area not inferred: %d %v", savedArea, err)
+		}
+		workflow, err := reportService.WorkflowReport(ctx, savedReport)
+		if err != nil || len(workflow.Incidents) != 1 || !strings.Contains(workflow.Incidents[0].CameraName, "CAM-01") {
+			t.Fatalf("camera code missing from report detail: %+v %v", workflow.Incidents, err)
+		}
+		if err := reportService.Delete(ctx, savedReport); err != nil {
+			t.Fatal(err)
+		}
+	})
 	engine, err := router.New(config.Config{AppName: "Test", GinMode: "test", Session: config.Session{Secret: strings.Repeat("a", 32)}}, db, "../../web")
 	if err != nil {
 		t.Fatal(err)
@@ -297,6 +329,10 @@ func TestStoreMastersIntegration(t *testing.T) {
 		item, err := repo.Camera(ctx, cameraID)
 		if err != nil || item.Name != "Camera 1" || item.NewName != "New display name" {
 			t.Fatalf("original camera changed: %+v %v", item, err)
+		}
+		page, err := reportService.PageData(ctx, 1, 1)
+		if err != nil || len(page.Cameras) != 1 || page.Cameras[0].AreaID != areaID || !strings.Contains(page.Cameras[0].Label(), "Lantai 1") || !strings.Contains(page.Cameras[0].Label(), "200.0.5.119") {
+			t.Fatalf("daily report did not use inventory details: %+v %v", page.Cameras, err)
 		}
 		if err = repo.DeleteReference(ctx, "floors", refs[0].ID); err == nil {
 			t.Fatal("referenced floor deleted")

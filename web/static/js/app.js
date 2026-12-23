@@ -636,9 +636,38 @@ document.addEventListener("click", (event) => {
 const incidentList = document.querySelector("[data-incident-list]");
 const incidentTemplate = document.getElementById("incidentFormTemplate");
 
+function updateIncidentCameras(card) {
+  const area = card?.querySelector('[data-report-incident-area]');
+  const camera = card?.querySelector('[data-report-incident-camera]');
+  if (!area || !camera) return;
+  let available = 0;
+  for (const option of camera.options) {
+    if (!option.value) continue;
+    const matches = !area.value || option.dataset.areaId === area.value;
+    option.hidden = !matches;
+    option.disabled = !matches;
+    if (matches) available += 1;
+    else if (option.selected) camera.value = '';
+  }
+  camera.options[0].textContent = available ? 'Pilih kamera (opsional)' : 'Tidak ada kamera aktif';
+}
+
+incidentList?.addEventListener('change', (event) => {
+  const card = event.target.closest('[data-incident-card]');
+  if (event.target.matches('[data-report-incident-camera]')) {
+    const selected = event.target.selectedOptions[0];
+    const area = card?.querySelector('[data-report-incident-area]');
+    if (area && selected?.dataset.areaId) area.value = selected.dataset.areaId;
+    updateIncidentCameras(card);
+  } else if (event.target.matches('[data-report-incident-area]')) {
+    updateIncidentCameras(card);
+  }
+});
+
 function reindexIncidents() {
   const cards = [...(incidentList?.querySelectorAll("[data-incident-card]") ?? [])];
   cards.forEach((card, index) => {
+    updateIncidentCameras(card);
     const title = card.querySelector("[data-incident-title]");
     if (title) title.textContent = `Insiden #${index + 1}`;
     const indexField = card.querySelector("[data-incident-index]");

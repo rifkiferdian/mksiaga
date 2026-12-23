@@ -242,7 +242,7 @@ func (h *Handler) Create(c *gin.Context) {
 				incident.ActionIDs = append(incident.ActionIDs, id)
 			}
 		}
-		if incident.Time != "" || incident.IncidentTypeID != nil || incident.Description != "" {
+		if incident.Time != "" || incident.IncidentTypeID != nil || incident.Description != "" || incident.CameraID != nil || incident.AreaID != nil {
 			in.Incidents = append(in.Incidents, incident)
 		}
 	}
