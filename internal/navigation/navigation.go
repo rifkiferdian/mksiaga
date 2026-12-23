@@ -17,6 +17,7 @@ type Item struct {
 	Active   bool
 	Open     bool
 	Children []Item
+	Tabs     []Item
 }
 
 type Group struct {
@@ -35,6 +36,13 @@ type definition struct {
 
 var definitions = []definition{
 	{group: "Menu utama", key: "dashboard", label: "Dashboard", url: "/"},
+	{group: "CCTV", parent: "cctv", key: "cctv-cameras", label: "Kamera CCTV", url: "/cctv/cameras", permission: "cameras.view"},
+	{group: "CCTV", parent: "cctv-settings", key: "areas", label: "Area", url: "/master/areas", permission: "areas.view"},
+	{group: "CCTV", parent: "cctv-settings", key: "cctv-floors", label: "Lantai", url: "/cctv/references/floors", permission: "cameras.view"},
+	{group: "CCTV", parent: "cctv-settings", key: "cctv-camera-types", label: "Jenis Kamera", url: "/cctv/references/camera-types", permission: "cameras.view"},
+	{group: "CCTV", parent: "cctv-settings", key: "cctv-servers", label: "Server / NVR", url: "/cctv/references/servers", permission: "cameras.view"},
+	{group: "CCTV", parent: "cctv-settings", key: "cctv-security-levels", label: "Tingkat Keamanan", url: "/cctv/references/security-levels", permission: "cameras.view"},
+	{group: "CCTV", parent: "cctv-settings", key: "cctv-options", label: "Referensi Pilihan", url: "/cctv/options", permission: "cameras.view"},
 	{group: "Laporan", key: "daily-reports", label: "Laporan Harian CCTV", url: "/reports/daily", permission: "daily-reports.view"},
 	{group: "Laporan", key: "security-reports", label: "Laporan Shift Security", url: "/reports/security", permission: "security-shift-reports.view"},
 	{group: "Laporan", key: "security-history", label: "Riwayat Laporan Shift", url: "/reports/security/history", permission: "security-shift-reports.view"},
@@ -46,8 +54,6 @@ var definitions = []definition{
 	{group: "Keamanan", parent: "blmkc", key: "blmkc-identity", label: "Pelaku", url: "/blmkc/identity", permission: "blmkc.view"},
 	{group: "Keamanan", parent: "blmkc", key: "blmkc-verification", label: "Verifikasi", url: "/blmkc/verification", permission: "blmkc.review"},
 	{group: "Master Data", parent: "master", key: "stores", label: "Store", url: "/master/stores", permission: "stores.view"},
-	{group: "Master Aplikasi", parent: "appmaster", key: "areas", label: "Area", url: "/master/areas", permission: "areas.view"},
-	{group: "Master Aplikasi", parent: "appmaster", key: "cameras", label: "Kamera", url: "/master/cameras", permission: "cameras.view"},
 	{group: "Master Aplikasi", parent: "appmaster", key: "shifts", label: "Shift", url: "/master/shifts", permission: "shifts.view"},
 	{group: "Master Aplikasi", parent: "appmaster", key: "checklists", label: "Checklist", url: "/master/checklists", permission: "checklists.view"},
 	{group: "Master Aplikasi", parent: "appmaster", key: "incident-types", label: "Jenis Insiden", url: "/master/incident-types", permission: "incident-types.view"},
@@ -164,7 +170,38 @@ func (s *Service) Menus(ctx context.Context, user auth.SessionUser, activePage s
 		}
 		groups[index].Items = append(groups[index].Items, Item{Key: "blmkc", Label: "BLMKC", Open: open, Active: open, Children: blmkcItems})
 	}
+	if tabs := children["cctv-settings"]; len(tabs) > 0 {
+		active := false
+		for _, tab := range tabs {
+			active = active || tab.Active
+		}
+		children["cctv"] = append(children["cctv"], Item{Key: "cctv-settings", Label: "Pengaturan CCTV", URL: "/cctv/settings", Active: active, Tabs: tabs})
+	}
+	if items := children["cctv"]; len(items) > 0 {
+		open := false
+		for _, item := range items {
+			open = open || item.Active
+		}
+		groups = append(groups, Group{Label: "CCTV", Items: []Item{{Key: "cctv", Label: "Manajemen CCTV", Open: open, Active: open, Children: items}}})
+	}
 	return groups, nil
+}
+
+// CCTVSettingsTabs shares the sidebar's permission-filtered navigation.
+func CCTVSettingsTabs(groups []Group) []Item {
+	for _, group := range groups {
+		for _, parent := range group.Items {
+			if parent.Key != "cctv" {
+				continue
+			}
+			for _, item := range parent.Children {
+				if item.Key == "cctv-settings" {
+					return item.Tabs
+				}
+			}
+		}
+	}
+	return nil
 }
 
 func hasRole(roleNames, required string) bool {

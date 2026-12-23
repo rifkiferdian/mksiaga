@@ -100,7 +100,7 @@ func routeID(c *gin.Context) (uint64, bool) {
 
 func (h *Handler) render(c *gin.Context, status int, templateName string, data gin.H) {
 	current, _ := auth.CurrentUser(c)
-	menus, err := h.navigation.Menus(c.Request.Context(), current, "cameras")
+	menus, err := h.navigation.Menus(c.Request.Context(), current, "cctv-cameras")
 	if err != nil {
 		h.internalError(c, err)
 		return
@@ -111,7 +111,7 @@ func (h *Handler) render(c *gin.Context, status int, templateName string, data g
 		return
 	}
 	data["AppName"], data["IsDashboard"], data["Authenticated"] = h.appName, true, true
-	data["Section"] = "Master Aplikasi"
+	data["Section"] = "Manajemen CCTV"
 	data["UserName"], data["UserInitials"] = current.Name, initials(current.Name)
 	data["StoreName"], data["RoleName"], data["CSRFToken"] = current.StoreName, current.RoleName, token
 	data["Menus"], data["SuccessMessage"], data["ErrorMessage"] = menus, message(c.Query("success")), message(c.Query("error"))

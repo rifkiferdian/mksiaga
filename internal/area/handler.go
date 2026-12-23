@@ -106,7 +106,8 @@ func (h *Handler) render(c *gin.Context, status int, templateName string, data g
 		return
 	}
 	data["AppName"], data["IsDashboard"], data["Authenticated"] = h.appName, true, true
-	data["Section"] = "Master Aplikasi"
+	data["Section"] = "Manajemen CCTV"
+	data["CCTVSettingsTabs"] = navigation.CCTVSettingsTabs(menus)
 	data["UserName"], data["UserInitials"] = current.Name, initials(current.Name)
 	data["StoreName"], data["RoleName"], data["CSRFToken"] = current.StoreName, current.RoleName, token
 	data["Menus"], data["SuccessMessage"], data["ErrorMessage"] = menus, message(c.Query("success")), message(c.Query("error"))

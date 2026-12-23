@@ -40,17 +40,71 @@ document.getElementById("openSidebar")?.addEventListener("click", () => setSideb
 document.getElementById("closeSidebar")?.addEventListener("click", () => setSidebar(false));
 sidebarBackdrop?.addEventListener("click", () => setSidebar(false));
 
-document.querySelectorAll("[data-sidebar-toggle]").forEach((button) => {
-  button.addEventListener("click", () => {
-    const parent = button.closest("[data-sidebar-parent]");
-    const submenu = parent?.querySelector("[data-sidebar-submenu]");
-    const chevron = button.querySelector("[data-sidebar-chevron]");
-    const opening = submenu?.classList.contains("hidden") ?? false;
-    submenu?.classList.toggle("hidden", !opening);
-    chevron?.classList.toggle("rotate-180", opening);
-    button.setAttribute("aria-expanded", String(opening));
+function initializeSidebarNavigation() {
+  const navigation = dashboardSidebar?.querySelector(".sidebar-navigation");
+  if (!navigation) return;
+
+  const storageKey = `mksiaga.sidebar.v1:${navigation.dataset.sidebarScope ?? ""}`;
+  const parents = [...navigation.querySelectorAll("[data-sidebar-parent]")];
+
+  function setExpanded(parent, expanded) {
+    parent.querySelector("[data-sidebar-submenu]")?.classList.toggle("hidden", !expanded);
+    parent.querySelector("[data-sidebar-chevron]")?.classList.toggle("rotate-180", expanded);
+    parent.querySelector("[data-sidebar-toggle]")?.setAttribute("aria-expanded", String(expanded));
+  }
+
+  function savePosition() {
+    const expanded = {};
+    parents.forEach((parent) => {
+      expanded[parent.dataset.sidebarKey] = parent.querySelector("[data-sidebar-toggle]")?.getAttribute("aria-expanded") === "true";
+    });
+    try {
+      sessionStorage.setItem(storageKey, JSON.stringify({ top: navigation.scrollTop, expanded }));
+    } catch {
+      // Navigation remains usable when browser storage is unavailable.
+    }
+  }
+
+  function restorePosition() {
+    let saved;
+    try {
+      saved = JSON.parse(sessionStorage.getItem(storageKey) ?? "null");
+    } catch {
+      saved = null;
+    }
+    const active = navigation.querySelector('[aria-current="page"]');
+    parents.forEach((parent) => {
+      const expanded = saved?.expanded?.[parent.dataset.sidebarKey];
+      if (typeof expanded === "boolean") setExpanded(parent, expanded);
+      // Keep the current page accessible even if its group was closed earlier.
+      if (active && parent.contains(active)) setExpanded(parent, true);
+    });
+    if (Number.isFinite(saved?.top) && saved.top >= 0) navigation.scrollTop = saved.top;
+    if (active) {
+      const viewport = navigation.getBoundingClientRect();
+      const item = active.getBoundingClientRect();
+      if (item.top < viewport.top) navigation.scrollTop -= viewport.top - item.top;
+      else if (item.bottom > viewport.bottom) navigation.scrollTop += item.bottom - viewport.bottom;
+    }
+  }
+
+  parents.forEach((parent) => {
+    parent.querySelector("[data-sidebar-toggle]")?.addEventListener("click", () => {
+      const opening = parent.querySelector("[data-sidebar-submenu]")?.classList.contains("hidden") ?? false;
+      setExpanded(parent, opening);
+      savePosition();
+    });
   });
-});
+  navigation.addEventListener("scroll", savePosition, { passive: true });
+  navigation.addEventListener("click", savePosition, { capture: true });
+  window.addEventListener("pagehide", savePosition);
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) restorePosition();
+  });
+  requestAnimationFrame(restorePosition);
+}
+
+initializeSidebarNavigation();
 
 const toast = document.getElementById("dashboardToast");
 let toastTimer;

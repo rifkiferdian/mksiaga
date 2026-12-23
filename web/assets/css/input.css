@@ -106,12 +106,30 @@ form[data-confirm] > button:disabled {
   opacity: .4;
 }
 
-/* Keep the sidebar usable on short screens without showing a nested scrollbar. */
+/* Keep the scroll track at the sidebar edge, outside the menu's padding. */
 .sidebar-navigation {
-  scrollbar-width: none;
-  -ms-overflow-style: none;
+  margin-inline-end: -1rem;
+  padding-inline-end: 1rem;
+  overscroll-behavior-y: contain;
+  overflow-anchor: none;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-orange-500) transparent;
 }
 
 .sidebar-navigation::-webkit-scrollbar {
-  display: none;
+  width: 6px;
+}
+
+.sidebar-navigation::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.sidebar-navigation::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--color-orange-500);
+}
+
+.sidebar-navigation::-webkit-scrollbar-thumb:hover {
+  background: var(--color-orange-600);
 }

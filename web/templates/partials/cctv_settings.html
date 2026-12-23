@@ -1,0 +1,21 @@
+{{define "cctvSettingsTabs"}}
+<section class="mb-6 rounded-2xl border border-slate-200 bg-white shadow-sm" aria-label="Pengaturan CCTV">
+  <div class="flex items-center gap-3 border-b border-slate-100 px-5 py-4">
+    <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-orange-100 text-orange-600"><i class="fa-solid fa-sliders" aria-hidden="true"></i></span>
+    <div><h2 class="text-sm font-bold text-slate-900">Pengaturan CCTV</h2><p class="mt-1 text-xs text-slate-500">Kelola area dan data pendukung kamera sesuai akses store Anda.</p></div>
+  </div>
+  <nav class="flex gap-1 overflow-x-auto p-2" aria-label="Tab pengaturan CCTV">
+    {{range .CCTVSettingsTabs}}
+    <a href="{{.URL}}" {{if .Active}}aria-current="page"{{end}} class="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-4 py-3 text-xs transition {{if .Active}}bg-orange-50 font-bold text-orange-700 ring-1 ring-inset ring-orange-200{{else}}font-medium text-slate-500 hover:bg-slate-50 hover:text-orange-600{{end}}">
+      {{if eq .Key "areas"}}<i class="fa-solid fa-map-location-dot" aria-hidden="true"></i>{{end}}
+      {{if eq .Key "cctv-floors"}}<i class="fa-solid fa-layer-group" aria-hidden="true"></i>{{end}}
+      {{if eq .Key "cctv-camera-types"}}<i class="fa-solid fa-camera" aria-hidden="true"></i>{{end}}
+      {{if eq .Key "cctv-servers"}}<i class="fa-solid fa-server" aria-hidden="true"></i>{{end}}
+      {{if eq .Key "cctv-security-levels"}}<i class="fa-solid fa-shield-halved" aria-hidden="true"></i>{{end}}
+      {{if eq .Key "cctv-options"}}<i class="fa-solid fa-compass" aria-hidden="true"></i>{{end}}
+      {{.Label}}
+    </a>
+    {{end}}
+  </nav>
+</section>
+{{end}}

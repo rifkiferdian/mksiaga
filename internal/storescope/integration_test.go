@@ -22,6 +22,7 @@ import (
 	"github.com/go-sql-driver/mysql"
 	"github.com/joho/godotenv"
 	"mksiaga/internal/auth"
+	"mksiaga/internal/cctv"
 	"mksiaga/internal/config"
 	"mksiaga/internal/dailyreport"
 	"mksiaga/internal/router"
@@ -99,6 +100,7 @@ func TestStoreMastersIntegration(t *testing.T) {
 	runFile("migrations/000007_create_daily_cctv_reports.up.sql")
 	runFile("migrations/000008_add_daily_report_signatures.up.sql")
 	runFile("migrations/000009_add_daily_report_workflow.up.sql")
+	runFile("migrations/000015_add_cctv_inventory.up.sql")
 	// Repeating seed preserves global shift and checklist changes.
 	runFile("seeds/000006_cctv_masters.sql")
 	runFile("seeds/000006_cctv_masters.sql")
@@ -255,6 +257,135 @@ func TestStoreMastersIntegration(t *testing.T) {
 		return m[1]
 	}
 	reportStatus, reportBody := get(operator, "/reports/daily")
+	t.Run("additive CCTV inventory", func(t *testing.T) {
+		settingsStatus, settingsBody := get(operator, "/master/areas")
+		if settingsStatus != 200 || !strings.Contains(settingsBody, `aria-label="Tab pengaturan CCTV"`) || !strings.Contains(settingsBody, `href="/master/areas" aria-current="page"`) {
+			t.Fatal("area settings tab not rendered or active")
+		}
+		resp, err := operator.Get(server.URL + "/cctv/settings")
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != 303 || resp.Header.Get("Location") != "/master/areas" {
+			t.Fatal("settings did not open first allowed tab")
+		}
+		ctx := storescope.ForStore(context.Background(), 1)
+		repo := cctv.NewRepository(db)
+		for _, path := range []string{"/cctv/cameras", "/cctv/cameras/new", fmt.Sprintf("/cctv/cameras/%d", cameraID), "/cctv/references/floors", "/cctv/references/camera-types", "/cctv/references/servers", "/cctv/references/security-levels", "/cctv/options"} {
+			status, body := get(operator, path)
+			if status != 200 || !strings.Contains(body, "Manajemen CCTV") || strings.Contains(body, "Store Two") {
+				t.Fatalf("inventory page %s: status=%d or store leak", path, status)
+			}
+		}
+		exec(`INSERT INTO cctv_references(store_id,kind,code,name) VALUES(1,'floors','L1','Lantai 1'),(2,'floors','L1','Other store floor'),(1,'camera-types','DOME','Dome')`)
+		refs, err := repo.References(ctx, "floors")
+		if err != nil || len(refs) != 1 {
+			t.Fatalf("reference scope: %v %v", refs, err)
+		}
+		var otherFloor, wrongKind uint64
+		if err = db.QueryRow(`SELECT id FROM cctv_references WHERE store_id=2`).Scan(&otherFloor); err != nil {
+			t.Fatal(err)
+		}
+		if err = db.QueryRow(`SELECT id FROM cctv_references WHERE kind='camera-types'`).Scan(&wrongKind); err != nil {
+			t.Fatal(err)
+		}
+		d := cctv.Detail{CameraID: cameraID, StoreID: 1, FloorID: refs[0].ID, IPAddress: "200.0.5.119", NewName: "New display name", OperationMode: "24H", ActualStatus: "ONLINE"}
+		if _, err = repo.SaveDetails(ctx, d); err != nil {
+			t.Fatal(err)
+		}
+		item, err := repo.Camera(ctx, cameraID)
+		if err != nil || item.Name != "Camera 1" || item.NewName != "New display name" {
+			t.Fatalf("original camera changed: %+v %v", item, err)
+		}
+		if err = repo.DeleteReference(ctx, "floors", refs[0].ID); err == nil {
+			t.Fatal("referenced floor deleted")
+		}
+		for _, bad := range []uint64{otherFloor, wrongKind} {
+			d.FloorID = bad
+			if _, err = repo.SaveDetails(ctx, d); err == nil {
+				t.Fatal("foreign-store or wrong-kind reference accepted")
+			}
+		}
+		d.FloorID = refs[0].ID
+		if _, err = repo.SaveDetails(storescope.ForStore(context.Background(), 2), d); err == nil {
+			t.Fatal("cross-store camera mutation accepted")
+		}
+		// A duplicate IP must fail without overwriting another camera or inserting a partial camera.
+		d.CameraID = 0
+		d.AreaID = areaID
+		d.Code = "IP-CONFLICT"
+		d.Name = "Conflict camera"
+		if _, err = repo.SaveDetails(ctx, d); err == nil {
+			t.Fatal("duplicate IP accepted")
+		}
+		var n int
+		if err = db.QueryRow(`SELECT COUNT(*) FROM master_kamera WHERE code='IP-CONFLICT'`).Scan(&n); err != nil || n != 0 {
+			t.Fatalf("failed insert left partial camera: %d %v", n, err)
+		}
+		d.IPAddress = "200.0.5.120"
+		d.Code = "NEW-CCTV"
+		newID, err := repo.SaveDetails(ctx, d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d.CameraID = newID
+		d.IPAddress = "200.0.5.119"
+		d.NewName = "Should never overwrite"
+		if _, err = repo.SaveDetails(ctx, d); err == nil {
+			t.Fatal("duplicate IP update accepted")
+		}
+		item, err = repo.Camera(ctx, cameraID)
+		if err != nil || item.NewName != "New display name" {
+			t.Fatalf("duplicate IP overwrote original: %+v %v", item, err)
+		}
+		exec(`INSERT INTO cctv_references(store_id,kind,code,name,ip_address) VALUES(1,'servers','NVR-01','NVR One','200.0.5.1')`)
+		var serverID uint64
+		if err = db.QueryRow(`SELECT id FROM cctv_references WHERE kind='servers'`).Scan(&serverID); err != nil {
+			t.Fatal(err)
+		}
+		original := item
+		original.ServerID, original.Channel = serverID, "1"
+		if _, err = repo.SaveDetails(ctx, original); err != nil {
+			t.Fatal(err)
+		}
+		d.IPAddress, d.ServerID, d.Channel = "200.0.5.120", serverID, "1"
+		if _, err = repo.SaveDetails(ctx, d); err == nil {
+			t.Fatal("duplicate server channel accepted")
+		}
+		// Exercise the real form, permissions, and input-error rendering.
+		token := tokenFor(operator, "/cctv/cameras")
+		values := url.Values{"csrf_token": {token}, "store_id": {"1"}, "area_id": {fmt.Sprint(areaID)}, "code": {"FORM-CCTV"}, "name": {"Form Camera"}, "operation_mode": {"24H"}, "actual_status": {"UNKNOWN"}}
+		if loc := post(operator, "/cctv/cameras", values); !strings.Contains(loc, "success=saved") {
+			t.Fatalf("new inventory camera: %s", loc)
+		}
+		values.Set("name", "Tampered original name")
+		values.Set("store_id", "2")
+		values.Set("new_name", "Renamed separately")
+		if loc := post(operator, fmt.Sprintf("/cctv/cameras/%d", cameraID), values); !strings.Contains(loc, "success=saved") {
+			t.Fatalf("enrich existing camera: %s", loc)
+		}
+		item, err = repo.Camera(ctx, cameraID)
+		if err != nil || item.StoreID != 1 || item.Code != "CAM-01" || item.Name != "Camera 1" || item.NewName != "Renamed separately" {
+			t.Fatalf("existing identity overwritten through form: %+v %v", item, err)
+		}
+		values.Set("store_id", "1")
+		values.Set("code", "INVALID-IP")
+		values.Set("ip_address", "invalid")
+		response, err := operator.PostForm(server.URL+"/cctv/cameras", values)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(response.Body)
+		response.Body.Close()
+		if response.StatusCode != 422 || !strings.Contains(string(body), "INVALID-IP") {
+			t.Fatalf("invalid form lost input: %d", response.StatusCode)
+		}
+		values.Set("csrf_token", tokenFor(readonly, "/cctv/cameras"))
+		if loc := post(readonly, "/cctv/cameras", values); loc != "/errors/403" {
+			t.Fatalf("read-only inventory mutation: %s", loc)
+		}
+	})
 	if reportStatus != 200 || !strings.Contains(reportBody, "Laporan Harian Petugas Monitoring CCTV") || !strings.Contains(reportBody, `/reports/daily/new`) || strings.Contains(reportBody, `id="form-laporan"`) {
 		t.Fatalf("daily report page failed: status=%d", reportStatus)
 	}

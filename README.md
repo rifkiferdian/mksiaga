@@ -4,6 +4,8 @@ MK Siaga adalah base project admin berbasis Go, Gin, server-rendered HTML, MySQL
 
 Semua waktu aplikasi menggunakan zona `Asia/Jakarta` (WIB).
 
+Menu tambahan **Manajemen CCTV** menyediakan inventaris detail per store, master lantai, jenis kamera, server/NVR, tingkat keamanan, serta referensi enum. Terapkan migrasi `000015_add_cctv_inventory.up.sql` setelah menyiapkan database. Data kamera dan menu yang sudah ada tetap dipertahankan. Lihat [panduan modul CCTV](internal/cctv/README.md).
+
 ## Persyaratan sistem
 
 | Komponen | Versi/keterangan |

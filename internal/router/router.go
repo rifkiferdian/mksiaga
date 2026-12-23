@@ -17,6 +17,7 @@ import (
 	"mksiaga/internal/auth"
 	"mksiaga/internal/blmkc"
 	cameraManagement "mksiaga/internal/camera"
+	"mksiaga/internal/cctv"
 	checklistManagement "mksiaga/internal/checklist"
 	"mksiaga/internal/config"
 	"mksiaga/internal/dailyreport"
@@ -106,6 +107,20 @@ func New(cfg config.Config, db *sql.DB, webRoot string) (*gin.Engine, error) {
 		actionHandler := actionManagement.NewHandler(cfg.AppName, actionManagement.NewService(actionManagement.NewRepository(db)), navigationService)
 		areaHandler := areaManagement.NewHandler(cfg.AppName, areaManagement.NewService(areaManagement.NewRepository(db)), navigationService)
 		cameraHandler := cameraManagement.NewHandler(cfg.AppName, cameraManagement.NewService(cameraManagement.NewRepository(db)), navigationService)
+		cctvHandler := cctv.NewHandler(cfg.AppName, db, navigationService)
+		cctvRoutes := authorized.Group("/cctv")
+		cctvRoutes.Use(storescope.Middleware(db))
+		cctvRoutes.GET("/settings", cctvHandler.Settings)
+		cctvRoutes.GET("/cameras", auth.RequirePermission(db, "cameras.view"), cctvHandler.Inventory)
+		cctvRoutes.GET("/cameras/new", auth.RequirePermission(db, "cameras.create"), cctvHandler.CameraForm)
+		cctvRoutes.POST("/cameras", auth.RequirePermission(db, "cameras.create"), cctvHandler.SaveCamera)
+		cctvRoutes.GET("/cameras/:id", auth.RequirePermission(db, "cameras.view"), cctvHandler.CameraForm)
+		cctvRoutes.POST("/cameras/:id", auth.RequirePermission(db, "cameras.update"), cctvHandler.SaveCamera)
+		cctvRoutes.GET("/references/:kind", auth.RequirePermission(db, "cameras.view"), cctvHandler.References)
+		cctvRoutes.POST("/references/:kind", auth.RequirePermission(db, "cameras.create"), cctvHandler.SaveReference)
+		cctvRoutes.POST("/references/:kind/:id/update", auth.RequirePermission(db, "cameras.update"), cctvHandler.SaveReference)
+		cctvRoutes.POST("/references/:kind/:id/delete", auth.RequirePermission(db, "cameras.delete"), cctvHandler.DeleteReference)
+		cctvRoutes.GET("/options", auth.RequirePermission(db, "cameras.view"), cctvHandler.Options)
 		checklistHandler := checklistManagement.NewHandler(cfg.AppName, checklistManagement.NewService(checklistManagement.NewRepository(db)), navigationService)
 		dailyReportHandler := dailyreport.NewHandler(cfg.AppName, dailyreport.NewService(dailyreport.NewRepository(db)), navigationService)
 		securityReportHandler := securityreport.NewHandler(cfg.AppName, securityreport.NewService(securityreport.NewRepository(db)), navigationService)

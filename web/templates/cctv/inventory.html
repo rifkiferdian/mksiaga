@@ -1,0 +1,71 @@
+{{define "content"}}
+<div class="min-h-screen bg-slate-50">{{template "appSidebar" .}}<div class="flex min-h-screen flex-col lg:pl-72">{{template "appTopbar" .}}
+<main class="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6 lg:px-8">
+<div class="mb-6 flex flex-wrap items-start justify-between gap-4"><div><p class="text-[10px] font-bold uppercase tracking-[0.18em] text-orange-600">Manajemen CCTV</p><h1 class="mt-2 text-3xl font-bold tracking-tight">Kamera CCTV</h1><p class="mt-2 text-sm leading-6 text-slate-500">Identitas, lokasi, jaringan, dan standar pengawasan kamera pada setiap store.</p></div><a href="/cctv/cameras/new" class="rounded-xl bg-orange-500 px-5 py-3 text-xs font-bold text-white shadow-lg shadow-orange-200 hover:bg-orange-600"><i class="fa-solid fa-plus mr-2" aria-hidden="true"></i>Tambah kamera</a></div>
+<section class="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Ringkasan inventaris">
+<article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><div class="flex justify-between text-sm text-slate-500">Total kamera<i class="fa-solid fa-video text-orange-500" aria-hidden="true"></i></div><strong class="mt-3 block text-3xl">{{.Total}}</strong><p class="mt-2 text-xs text-slate-400">Satu catatan per kamera fisik</p></article>
+<article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><div class="flex justify-between text-sm text-slate-500">Detail tersimpan<i class="fa-solid fa-clipboard-check text-blue-500" aria-hidden="true"></i></div><strong class="mt-3 block text-3xl">{{.Detailed}}</strong><p class="mt-2 text-xs text-slate-400">Sudah memiliki data tambahan</p></article>
+<article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><div class="flex justify-between text-sm text-slate-500">Online<i class="fa-solid fa-circle-check text-emerald-500" aria-hidden="true"></i></div><strong class="mt-3 block text-3xl">{{.Online}}</strong><p class="mt-2 text-xs text-slate-400">Status terakhir dicatat petugas</p></article>
+<article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><div class="flex justify-between text-sm text-slate-500">Perlu perhatian<i class="fa-solid fa-triangle-exclamation text-red-500" aria-hidden="true"></i></div><strong class="mt-3 block text-3xl">{{.Issue}}</strong><p class="mt-2 text-xs text-slate-400">Offline atau gangguan</p></article>
+</section>
+{{template "feedback" .}}
+<div data-access-filter class="mb-4 flex flex-wrap gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm"><input data-filter-search type="search" aria-label="Cari kamera" placeholder="Cari kamera, IP, lokasi, atau kategori..." class="min-w-0 flex-1 rounded-xl border border-slate-200 px-4 py-2.5 text-sm"><select data-filter-store aria-label="Filter store" class="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm"><option value="">Semua store</option>{{range .Stores}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select><select data-filter-guard aria-label="Filter status aktual" class="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm"><option value="">Semua status aktual</option>{{range .Statuses}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select><span data-filter-count class="self-center text-xs text-slate-500"></span></div>
+
+<section data-filter-table class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+<table class="w-full table-fixed text-left text-xs">
+<thead class="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500"><tr>
+<th class="px-4 py-4 sm:w-[28%] sm:px-5">Kamera / Store</th><th class="hidden w-[24%] px-4 py-4 sm:table-cell">Lokasi</th><th class="hidden w-[18%] px-4 py-4 lg:table-cell">IP kamera</th><th class="w-32 px-3 py-4 sm:w-[18%]">Status</th><th class="w-24 px-3 py-4 text-right">Aksi</th>
+</tr></thead><tbody class="divide-y divide-slate-100">
+{{range .Cameras}}<tr data-filter-row data-filter-store="{{.StoreID}}" data-filter-guard="{{.ActualStatus}}" data-filter-search="{{.Code}} {{.Name}} {{.StoreName}} {{.IPAddress}} {{.ServerName}} {{.ServerIP}} {{.AreaName}} {{.FloorName}} {{.Location}} {{.NewName}} {{.TypeName}} {{.SecurityName}} {{.DirectionLabel}}" class="hover:bg-orange-50/30">
+<td class="px-4 py-4 sm:px-5"><code class="block break-words text-[10px] font-bold text-orange-600">{{.Code}}</code><strong class="mt-1 block break-words leading-5 text-slate-800">{{.Name}}</strong><span class="mt-1 block break-words text-[11px] text-slate-400">{{.StoreName}}</span></td>
+<td class="hidden px-4 py-4 sm:table-cell"><span class="block break-words font-medium leading-5 text-slate-700">{{.AreaName}}</span><span class="mt-1 block break-words text-[11px] leading-5 text-slate-400">{{if .FloorName}}{{.FloorName}}{{if .Direction}} ? {{.DirectionLabel}}{{end}}{{else if .Direction}}{{.DirectionLabel}}{{else}}Lantai belum diisi{{end}}</span></td>
+<td class="hidden px-4 py-4 lg:table-cell"><code class="break-all text-[11px] text-slate-600">{{if .IPAddress}}{{.IPAddress}}{{else}}<span class="font-sans text-slate-400">Belum diisi</span>{{end}}</code></td>
+<td class="px-3 py-4"><span class="inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[10px] font-bold {{if eq .ActualStatus "ONLINE"}}bg-emerald-50 text-emerald-700{{else if or (eq .ActualStatus "OFFLINE") (eq .ActualStatus "ISSUE")}}bg-red-50 text-red-700{{else}}bg-slate-100 text-slate-500{{end}}"><i class="fa-solid fa-circle text-[5px]" aria-hidden="true"></i><span>{{.StatusLabel}}</span></span></td>
+<td class="px-3 py-4"><div class="flex items-center justify-end gap-1.5">
+<button type="button" data-camera-detail="{{.CameraID}}" title="Lihat detail" aria-label="Lihat detail kamera {{.Code}}" class="grid size-8 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-500 transition hover:bg-slate-200 hover:text-slate-800 focus-visible:outline-2 focus-visible:outline-orange-500"><i class="fa-solid fa-eye" aria-hidden="true"></i></button>
+<a href="/cctv/cameras/{{.CameraID}}" title="{{if .HasDetails}}Edit detail{{else}}Lengkapi detail{{end}}" aria-label="{{if .HasDetails}}Edit detail{{else}}Lengkapi detail{{end}} kamera {{.Code}}" class="grid size-8 shrink-0 place-items-center rounded-lg bg-orange-50 text-orange-600 ring-1 ring-inset ring-orange-100 transition hover:bg-orange-500 hover:text-white focus-visible:outline-2 focus-visible:outline-orange-500"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i></a>
+</div></td></tr>{{end}}
+<tr data-filter-empty><td colspan="5" class="px-5 py-14 text-center text-slate-400"><i class="fa-solid fa-video mb-3 block text-3xl text-slate-300" aria-hidden="true"></i>Belum ada kamera yang sesuai. Tambahkan kamera atau ubah filter.</td></tr>
+</tbody></table></section>
+</main>{{template "appFooter" .}}</div>
+{{template "cameraDetailModal" .}}
+</div>
+{{end}}
+{{define "cameraDetailModal"}}
+<dialog id="cameraDetailDialog" aria-labelledby="cameraDetailTitle" class="m-auto w-[calc(100%-2rem)] max-w-3xl overflow-hidden rounded-3xl bg-white p-0 shadow-2xl backdrop:bg-slate-950/60">
+  <div class="flex max-h-[85dvh] flex-col">
+    <header class="flex shrink-0 items-center justify-between gap-4 border-b border-slate-100 px-5 py-4 sm:px-6"><div class="flex items-center gap-3"><span class="grid size-10 place-items-center rounded-xl bg-orange-100 text-orange-600"><i class="fa-solid fa-video" aria-hidden="true"></i></span><h2 id="cameraDetailTitle" class="text-lg font-bold text-slate-900">Detail kamera</h2></div><button type="button" data-close-dialog autofocus aria-label="Tutup detail kamera" class="grid size-9 place-items-center rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></header>
+    <div data-camera-detail-body class="min-h-0 overflow-y-auto px-5 py-5 sm:px-6"></div>
+    <footer class="flex shrink-0 items-center justify-end gap-3 border-t border-slate-100 bg-slate-50 px-5 py-4 sm:px-6"><button type="button" data-close-dialog class="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-600">Tutup</button><a data-camera-detail-edit href="/cctv/cameras" class="rounded-xl bg-orange-500 px-4 py-2.5 text-xs font-bold text-white hover:bg-orange-600"><i class="fa-solid fa-pen-to-square mr-2" aria-hidden="true"></i><span data-camera-detail-edit-label>Lengkapi detail</span></a></footer>
+  </div>
+</dialog>
+{{range .Cameras}}
+<template id="cameraDetailContent-{{.CameraID}}" data-has-details="{{.HasDetails}}">
+  <div class="mb-5 rounded-2xl bg-slate-50 p-4"><code class="text-xs font-bold text-orange-600">{{.Code}}</code><h3 class="mt-1 break-words text-lg font-bold text-slate-900">{{.Name}}</h3><p class="mt-1 text-xs text-slate-500">{{.StoreName}}</p>{{if not .HasDetails}}<p class="mt-3 text-xs text-amber-700"><i class="fa-solid fa-circle-info mr-1" aria-hidden="true"></i>Informasi tambahan kamera belum diisi.</p>{{end}}</div>
+  <div class="space-y-5 text-xs">
+    <section><h3 class="mb-3 font-bold text-slate-800">Lokasi &amp; penamaan</h3><dl class="grid grid-cols-2 gap-x-5 gap-y-4">
+      <div><dt class="text-slate-400">Area</dt><dd class="mt-1 break-words font-medium text-slate-700">{{.AreaName}}</dd></div>
+      <div><dt class="text-slate-400">Lantai</dt><dd class="mt-1 break-words font-medium text-slate-700">{{if .FloorName}}{{.FloorName}}{{else}}—{{end}}</dd></div>
+      <div><dt class="text-slate-400">Arah mata angin</dt><dd class="mt-1 font-medium text-slate-700">{{.DirectionLabel}}</dd></div>
+      <div><dt class="text-slate-400">Detail lokasi</dt><dd class="mt-1 break-words font-medium text-slate-700">{{if .Location}}{{.Location}}{{else}}—{{end}}</dd></div>
+      <div class="col-span-2"><dt class="text-slate-400">Nama kamera baru (after)</dt><dd class="mt-1 break-words font-medium text-slate-700">{{if .NewName}}{{.NewName}}{{else}}—{{end}}</dd></div>
+    </dl></section>
+    <section class="border-t border-slate-100 pt-5"><h3 class="mb-3 font-bold text-slate-800">Jaringan &amp; perangkat</h3><dl class="grid grid-cols-2 gap-x-5 gap-y-4">
+      <div><dt class="text-slate-400">Server / NVR</dt><dd class="mt-1 break-words font-medium text-slate-700">{{if .ServerName}}{{.ServerName}}{{else}}—{{end}}</dd></div>
+      <div><dt class="text-slate-400">IP server</dt><dd class="mt-1 break-all font-mono text-slate-700">{{if .ServerIP}}{{.ServerIP}}{{else}}—{{end}}</dd></div>
+      <div><dt class="text-slate-400">IP kamera</dt><dd class="mt-1 break-all font-mono text-slate-700">{{if .IPAddress}}{{.IPAddress}}{{else}}—{{end}}</dd></div>
+      <div><dt class="text-slate-400">Channel</dt><dd class="mt-1 font-medium text-slate-700">{{if .Channel}}{{.Channel}}{{else}}—{{end}}</dd></div>
+      <div><dt class="text-slate-400">Jenis kamera</dt><dd class="mt-1 break-words font-medium text-slate-700">{{if .TypeName}}{{.TypeName}}{{else}}—{{end}}</dd></div>
+      <div><dt class="text-slate-400">Merek / model</dt><dd class="mt-1 break-words font-medium text-slate-700">{{if .BrandModel}}{{.BrandModel}}{{else}}—{{end}}</dd></div>
+    </dl></section>
+    <section class="border-t border-slate-100 pt-5"><h3 class="mb-3 font-bold text-slate-800">Pengawasan</h3><dl class="grid grid-cols-2 gap-x-5 gap-y-4">
+      <div><dt class="text-slate-400">Tingkat keamanan</dt><dd class="mt-1 break-words font-medium text-slate-700">{{if .SecurityName}}{{.SecurityName}}{{else}}—{{end}}</dd></div>
+      <div><dt class="text-slate-400">Standar ON</dt><dd class="mt-1 font-medium text-slate-700">{{if .HasDetails}}{{.OperationLabel}}{{else}}—{{end}}</dd></div>
+      <div><dt class="text-slate-400">Status aktual</dt><dd class="mt-1 font-medium text-slate-700">{{.StatusLabel}}</dd></div>
+      <div><dt class="text-slate-400">Hari &amp; jam operasional</dt><dd class="mt-1 whitespace-pre-wrap break-words font-medium text-slate-700">{{if .ScheduleNotes}}{{.ScheduleNotes}}{{else}}—{{end}}</dd></div>
+    </dl></section>
+    {{if .Notes}}<section class="border-t border-slate-100 pt-5"><h3 class="mb-2 font-bold text-slate-800">Catatan tambahan</h3><p class="whitespace-pre-wrap break-words leading-6 text-slate-600">{{.Notes}}</p></section>{{end}}
+  </div>
+</template>
+{{end}}
+{{end}}

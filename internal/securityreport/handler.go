@@ -433,7 +433,14 @@ func (h *Handler) redirectToReport(c *gin.Context, key, value string) {
 
 func (h *Handler) render(c *gin.Context, template, title string, data gin.H) {
 	u, _ := auth.CurrentUser(c)
-	menus, err := h.navigation.Menus(c.Request.Context(), u, "security-reports")
+	activePage := "security-reports"
+	switch template {
+	case "securityreport/history.html":
+		activePage = "security-history"
+	case "securityreport/monitoring.html":
+		activePage = "security-monitoring"
+	}
+	menus, err := h.navigation.Menus(c.Request.Context(), u, activePage)
 	if err != nil {
 		h.internalError(c, err)
 		return
